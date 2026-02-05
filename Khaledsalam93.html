@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الفرعون محمود رسمي - النسخة السحابية</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; background: #f8fafc; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .active-tab { border-bottom: 4px solid #eab308; color: #eab308 !important; background: #fffbeb; }
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        @media print { .no-print { display: none; } #printArea { display: block !important; } }
+    </style>
+</head>
+<body class="pb-10">
+
+    <header class="bg-slate-900 text-white p-6 shadow-2xl sticky top-0 z-50 no-print">
+        <div class="container mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <img id="headerLogo" src="https://graph.facebook.com/100063544747496/picture?type=large" class="w-14 h-14 rounded-full border-2 border-yellow-500">
+                <div>
+                    <h1 class="text-xl font-black text-yellow-500">الفرعون محمود رسمي</h1>
+                    <div id="status" class="text-[10px] flex items-center gap-1">
+                        <span class="w-2 h-2 bg-green-500 rounded-full"></span> متصل بالسحابة الذكية
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="startScanner()" class="bg-yellow-600 hover:bg-yellow-500 px-6 py-2 rounded-xl font-bold text-sm shadow-lg transition-transform active:scale-95">📷 مسح الحضور</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 mt-8 max-w-6xl no-print">
+        <div class="flex bg-white rounded-2xl shadow-sm border overflow-hidden mb-8 overflow-x-auto">
+            <button onclick="showTab('students')" id="btn-students" class="tab-btn active-tab flex-1 py-4 px-4 font-bold whitespace-nowrap">👥 الطلاب</button>
+            <button onclick="showTab('attendance')" id="btn-attendance" class="tab-btn flex-1 py-4 px-4 font-bold border-x whitespace-nowrap">📅 الحضور</button>
+            <button onclick="showTab('grades')" id="btn-grades" class="tab-btn flex-1 py-4 px-4 font-bold border-l whitespace-nowrap">📊 الدرجات</button>
+            <button onclick="showTab('reports')" id="btn-reports" class="tab-btn flex-1 py-4 px-4 font-bold text-red-600">⚠️ الغياب</button>
+        </div>
+
+        <section id="students" class="tab-content active">
+            <div class="bg-white p-6 rounded-[30px] shadow-sm border mb-8">
+                <h2 class="font-black mb-4">➕ إضافة طالب للسحابة</h2>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <input type="text" id="stdName" placeholder="اسم الطالب" class="p-3 bg-gray-50 rounded-xl border outline-none focus:border-yellow-500">
+                    <input type="tel" id="stdPhone" placeholder="رقم ولي الأمر" class="p-3 bg-gray-50 rounded-xl border outline-none focus:border-yellow-500">
+                    <input type="text" id="stdCenter" placeholder="السنتر" class="p-3 bg-gray-50 rounded-xl border outline-none focus:border-yellow-500">
+                    <button onclick="addStudent()" class="bg-slate-900 text-yellow-500 font-bold rounded-xl p-3 hover:bg-slate-800">حفظ سحابي</button>
+                </div>
+            </div>
+            <div class="flex justify-between items-center mb-4 px-2">
+                <h3 class="font-black text-slate-700 text-sm">قائمة طلابك</h3>
+                <button onclick="window.print()" class="text-blue-600 text-xs font-bold font-underline">🖨️ طباعة الكارنيهات</button>
+            </div>
+            <div id="studentsGrid" class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+        </section>
+
+        <section id="attendance" class="tab-content">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border">
+                <input type="date" id="attDate" onchange="loadAttendance()" class="p-2 bg-yellow-50 rounded-lg font-bold mb-6 outline-none border-none">
+                <div id="attList" class="space-y-2"></div>
+            </div>
+        </section>
+
+        <section id="grades" class="tab-content">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border mb-6">
+                <h2 class="font-black mb-4 text-green-700">📊 رصد درجة</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                    <select id="gradeStudentSelect" class="p-3 bg-gray-50 border rounded-xl font-bold outline-none"></select>
+                    <input type="text" id="examName" placeholder="اسم الامتحان" class="p-3 bg-gray-50 border rounded-xl outline-none">
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    <input type="number" id="gradeValue" placeholder="الدرجة" class="p-3 border rounded-xl text-center font-black">
+                    <input type="number" id="maxGrade" placeholder="من" class="p-3 border rounded-xl text-center">
+                    <button onclick="sendGrade()" class="bg-green-600 text-white font-bold rounded-xl">إرسال ✅</button>
+                </div>
+            </div>
+            <div id="gradesLog" class="bg-white p-4 rounded-3xl border overflow-x-auto">
+                <table class="w-full text-right text-xs">
+                    <thead><tr class="border-b"><th class="py-2">الطالب</th><th>الامتحان</th><th>الدرجة</th></tr></thead>
+                    <tbody id="gradesTableBody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="reports" class="tab-content">
+            <div id="absenceList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </section>
+    </main>
+
+    <div id="scanModal" class="modal">
+        <div class="bg-white p-6 rounded-[30px] w-11/12 max-w-sm text-center relative border-t-8 border-yellow-500">
+            <button onclick="stopScanner()" class="absolute top-4 left-4 text-gray-400 text-2xl">&times;</button>
+            <h3 class="font-black mb-4">كاميرا الفرعون</h3>
+            <div id="reader" class="rounded-2xl overflow-hidden bg-gray-100 aspect-square shadow-inner"></div>
+            <div id="scanMsg" class="mt-4 font-bold text-sm min-h-[30px]"></div>
+        </div>
+    </div>
+
+    <div id="printArea" class="hidden p-4">
+        <h1 class="text-center font-black text-xl mb-6">كارنيهات طلاب مستر محمود رسمي</h1>
+        <div id="printGrid" class="grid grid-cols-2 gap-6"></div>
+    </div>
+
+    <script>
+        // ⬇️ تم تركيب بيانات Firebase الخاصة بك هنا
+        const firebaseConfig = {
+            apiKey: "AIzaSyBPw3A7HcthkLKy5w5OJKk0k3pHfuyuh_k",
+            authDomain: "mahmoud-rasmi-assit.firebaseapp.com",
+            databaseURL: "https://mahmoud-rasmi-assit-default-rtdb.firebaseio.com",
+            projectId: "mahmoud-rasmi-assit",
+            storageBucket: "mahmoud-rasmi-assit.firebasestorage.app",
+            messagingSenderId: "578258334639",
+            appId: "1:578258334639:web:9397389b2a48deecd3355a",
+            measurementId: "G-KC3P03XES5"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let html5QrCode = null;
+
+        // جلب الطلاب لحظياً
+        db.ref('students').on('value', (snapshot) => {
+            const data = snapshot.val();
+            const list = data ? Object.values(data) : [];
+            renderStudents(list);
+            updateSelects(list);
+            renderPrintCards(list);
+            window.currentStudents = list;
+        });
+
+        // جلب الدرجات لحظياً
+        db.ref('grades').on('value', (snapshot) => {
+            const data = snapshot.val();
+            const list = data ? Object.values(data) : [];
+            renderGradesTable(list);
+        });
+
+        function addStudent() {
+            const name = document.getElementById('stdName').value.trim();
+            const phone = document.getElementById('stdPhone').value.trim();
+            const center = document.getElementById('stdCenter').value.trim();
+            if(!name || !phone) return alert("أكمل البيانات يا فرعون!");
+
+            const id = Date.now();
+            db.ref('students/' + id).set({ id, name, phone, center })
+              .then(() => {
+                document.getElementById('stdName').value = '';
+                document.getElementById('stdPhone').value = '';
+              });
+        }
+
+        function renderStudents(list) {
+            const grid = document.getElementById('studentsGrid');
+            grid.innerHTML = list.map(s => `
+                <div class="bg-white p-4 rounded-2xl shadow-sm border flex flex-col items-center">
+                    <div id="qr-${s.id}" class="mb-2"></div>
+                    <h4 class="font-bold text-sm">${s.name}</h4>
+                    <p class="text-[10px] text-yellow-600 font-bold">${s.center || 'بدون سنتر'}</p>
+                    <button onclick="delStd(${s.id})" class="mt-2 text-[8px] text-gray-300 hover:text-red-500 transition">حذف</button>
+                </div>
+            `).join('');
+            list.forEach(s => new QRCode(document.getElementById(`qr-${s.id}`), { text: String(s.id), width: 90, height: 90 }));
+        }
+
+        function renderPrintCards(list) {
+            const pGrid = document.getElementById('printGrid');
+            pGrid.innerHTML = list.map(s => `
+                <div class="border-2 border-black p-4 rounded-xl text-center bg-white flex flex-col items-center">
+                    <img src="https://graph.facebook.com/100063544747496/picture?type=large" class="w-10 h-10 rounded-full mb-1">
+                    <h3 class="font-black text-xs border-b w-full pb-1">الفرعون محمود رسمي</h3>
+                    <div id="pqr-${s.id}" class="my-2"></div>
+                    <p class="font-black text-lg">${s.name}</p>
+                    <p class="text-[10px] font-bold">${s.center}</p>
+                </div>
+            `).join('');
+            list.forEach(s => new QRCode(document.getElementById(`pqr-${s.id}`), { text: String(s.id), width: 100, height: 100 }));
+        }
+
+        function startScanner() {
+            document.getElementById('scanModal').classList.add('active');
+            html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start({ facingMode: "environment" }, { fps: 20, qrbox: 250 }, (text) => {
+                const std = window.currentStudents.find(s => String(s.id) === text);
+                const date = document.getElementById('attDate').value;
+                if(std && date) {
+                    const time = new Date().toLocaleTimeString('ar-EG', {hour:'2-digit', minute:'2-digit'});
+                    db.ref(`attendance/${date}/${std.id}`).set({ time: time, name: std.name })
+                      .then(() => {
+                        document.getElementById('scanMsg').innerHTML = `<span class="text-green-600">✅ تم تحضير: ${std.name}</span>`;
+                        const msg = `وصل بالسلامة يا مستر.. 🎓\nالطالب: *${std.name}*\nالساعة: *${time}*.\nتحياتنا: *الفرعون محمود رسمي* ✨`;
+                        window.open(`https://wa.me/2${std.phone}?text=${encodeURIComponent(msg)}`, '_blank');
+                      });
+                }
+            }).catch(()=>{});
+        }
+
+        function loadAttendance() {
+            const date = document.getElementById('attDate').value;
+            db.ref(`attendance/${date}`).on('value', (snapshot) => {
+                const logs = snapshot.val() || {};
+                const list = window.currentStudents || [];
+                document.getElementById('attList').innerHTML = list.map(s => {
+                    const log = logs[s.id];
+                    return `<div class="p-3 rounded-xl border ${log ? 'bg-green-50 border-green-200' : 'bg-white'} flex justify-between items-center text-sm">
+                        <span class="font-bold">${s.name}</span>
+                        <span class="text-[10px] font-black">${log ? '✅ ' + log.time : '❌ غياب'}</span>
+                    </div>`;
+                }).join('');
+                renderAbsence(logs);
+            });
+        }
+
+        function renderAbsence(logs) {
+            const absents = (window.currentStudents || []).filter(s => !logs[s.id]);
+            document.getElementById('absenceList').innerHTML = absents.map(s => `
+                <div class="p-4 bg-red-50 rounded-2xl border border-red-100 flex justify-between items-center">
+                    <span class="font-bold text-sm">${s.name}</span>
+                    <button onclick="sendAbsenceWA('${s.phone}', '${s.name}')" class="bg-red-600 text-white px-3 py-1 rounded-lg text-[10px] font-bold">تبليغ 📢</button>
+                </div>
+            `).join('');
+        }
+
+        function sendGrade() {
+            const id = document.getElementById('gradeStudentSelect').value;
+            const exam = document.getElementById('examName').value;
+            const score = document.getElementById('gradeValue').value;
+            const max = document.getElementById('maxGrade').value;
+            const std = window.currentStudents.find(s => s.id == id);
+            if(std && exam && score) {
+                const gradeId = Date.now();
+                db.ref('grades/' + gradeId).set({ name: std.name, exam, score, max, phone: std.phone })
+                  .then(() => {
+                    const msg = `نتيجة الاختبار.. 📊\nالطالب: *${std.name}*\nالامتحان: *${exam}*\nالدرجة: *${score} من ${max}*\nتحيات: *الفرعون محمود رسمي* 👑`;
+                    window.open(`https://wa.me/2${std.phone}?text=${encodeURIComponent(msg)}`, '_blank');
+                  });
+            }
+        }
+
+        function renderGradesTable(list) {
+            document.getElementById('gradesTableBody').innerHTML = list.slice().reverse().map(g => `
+                <tr class="border-b">
+                    <td class="py-2 font-bold">${g.name}</td>
+                    <td>${g.exam}</td>
+                    <td class="font-black text-green-600">${g.score}/${g.max}</td>
+                </tr>
+            `).join('');
+        }
+
+        function stopScanner() { if(html5QrCode) html5QrCode.stop().then(() => { document.getElementById('scanModal').classList.remove('active'); }); }
+        function showTab(id) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active-tab'));
+            document.getElementById(id).classList.add('active');
+            document.getElementById('btn-'+id).classList.add('active-tab');
+            if(id === 'attendance') loadAttendance();
+        }
+        function updateSelects(list) {
+            const s = document.getElementById('gradeStudentSelect');
+            if(s) s.innerHTML = '<option value="">اختر الطالب</option>' + list.map(st => `<option value="${st.id}">${st.name}</option>`).join('');
+        }
+        function sendAbsenceWA(phone, name) {
+            const msg = `تنبيه غياب.. ⚠️\nالطالب: *${name}* لم يحضر اليوم.\nتحياتنا: *الفرعون محمود رسمي* 👑`;
+            window.open(`https://wa.me/2${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+        }
+        function delStd(id) { if(confirm('حذف نهائي من السحابة؟')) db.ref('students/' + id).remove(); }
+
+        document.getElementById('attDate').value = new Date().toISOString().split('T')[0];
+    </script>
+</body>
+</html>
